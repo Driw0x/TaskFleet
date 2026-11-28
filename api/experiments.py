@@ -212,8 +212,9 @@ def _validate(body):
         instance = _bounded_instance(data, body.milestone)
     prepared["instance"] = instance
     if body.milestone == "m7":
-        if (body.method == "rolling" or body.method == "nominal" and body.compare) and instance.horizon * body.solver_budget > 12:
-            raise ValueError("Rolling horizon * solver_budget must not exceed 12 deterministic seconds per phase")
+        rolling_budget = LIMITS["rolling_total_budget"]
+        if (body.method == "rolling" or body.method == "nominal" and body.compare) and instance.horizon * body.solver_budget > rolling_budget:
+            raise ValueError(f"Rolling horizon * solver_budget must not exceed {rolling_budget:g} deterministic seconds per phase")
         if body.method == "robust":
             identifier = body.scenario_set or "scenarios.json"
             files = _scenario_files()

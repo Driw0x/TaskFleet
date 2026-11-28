@@ -15,7 +15,7 @@ export interface ExperimentCatalog {
   training_sets: { id: string; label: string }[]
   validation_sets: { id: string; label: string }[]
   selected_models: { m8: string; m10: string }
-  limits: ScientificData
+  limits: ScientificData & { rolling_total_budget: number }
   incompatible_instances?: { id: string; label: string; format: 'warehouse' | 'mapf'; reason: string }[]
 }
 export interface ScientificResult extends ScientificData {

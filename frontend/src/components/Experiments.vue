@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { download, request } from '../api'
+import { ApiError, download, request } from '../api'
 import { data, display, list } from '../experiments'
 import type { ExperimentCatalog, ExperimentJob, Milestone, OllamaStatus, ScientificData, ScientificResult } from '../experiments'
 import { robotLabels, taskLabels, type Instance } from '../types'
@@ -79,6 +79,10 @@ const entries = computed(() => milestone.value === 'm9' ? compatibleCatalog.valu
   : compatibleCatalog.value?.warehouse_instances ?? [])
 const chosenInstance = computed(() => entries.value.find(entry => entry.id === instanceId.value)?.instance)
 const maximumHorizon = computed(() => milestone.value === 'm7' ? 60 : milestone.value === 'm10' ? 200 : milestone.value === 'm9' ? 100 : 300)
+const rollingBudgetLimit = computed(() => catalog.value?.limits.rolling_total_budget)
+const exceedsRollingBudget = computed(() => milestone.value === 'm7' && method.value !== 'robust'
+  && rollingBudgetLimit.value !== undefined && horizon.value * solverBudget.value > rollingBudgetLimit.value)
+const launchDisabled = computed(() => checkingCompatibility.value || !!compatibilityError.value || !chosenInstance.value)
 const running = computed(() => submitting.value || job.value?.status === 'queued' || job.value?.status === 'running')
 const result = computed(() => job.value?.result)
 const resultTitle = computed(() => result.value ? `${milestones.find(([id]) => id === result.value!.milestone)?.[1]} · ${methods[result.value.milestone].find(([id]) => id === result.value!.method)?.[1] ?? result.value.method}` : '')
@@ -232,10 +236,7 @@ async function refreshCompatibility(preserveResult = false) {
   checkingCompatibility.value = true; compatibilityError.value = ''; compatibleCatalog.value = null
   const parameters: ScientificData = { milestone: milestone.value, method: method.value }
   if (props.userInstance) parameters.instance = props.userInstance
-  if (milestone.value === 'm7') {
-    if (method.value !== 'robust') parameters.solver_budget = solverBudget.value
-    if (method.value === 'robust') parameters.scenario_set = scenarioSet.value
-  }
+  if (milestone.value === 'm7' && method.value === 'robust') parameters.scenario_set = scenarioSet.value
   if (milestone.value === 'm10') {
     if (method.value === 'q') parameters.checkpoint = checkpoint.value
     if (training.value) Object.assign(parameters, { training_instances: trainingInstances.value, validation_instances: validationInstances.value })
@@ -249,7 +250,6 @@ async function refreshCompatibility(preserveResult = false) {
 }
 watch([milestone, method, () => method.value === 'robust' ? scenarioSet.value : '',
   () => method.value === 'q' ? checkpoint.value : '',
-  () => milestone.value === 'm7' && method.value !== 'robust' ? solverBudget.value : 0,
   () => training.value ? trainingInstances.value : null, () => training.value ? validationInstances.value : null], () => {
   void refreshCompatibility()
 })
@@ -297,6 +297,11 @@ async function poll(id: string) {
     error.value = ''; acceptJob(value)
   } catch (caught) {
     if (disposed || job.value?.id !== id) return
+    if (caught instanceof ApiError && caught.status === 404) {
+      job.value = null
+      error.value = 'Expérience inconnue ou expirée.'
+      return
+    }
     error.value = `Suivi temporairement indisponible : ${failure(caught)}. Nouvelle tentative automatique.`
   }
   if (!disposed && job.value?.id === id && (job.value.status === 'queued' || job.value.status === 'running')) {
@@ -304,7 +309,8 @@ async function poll(id: string) {
   }
 }
 async function run(compare = false) {
-  if (running.value || checkingCompatibility.value || compatibilityError.value || !chosenInstance.value || !form.value?.reportValidity()) return
+  if (running.value || launchDisabled.value || !form.value?.reportValidity()) return
+  if (exceedsRollingBudget.value && (compare || method.value === 'rolling')) return
   clearResult(); const revision = executionRevision; submitting.value = true
   try {
     const value = await request<ExperimentJob>('v2/jobs', body(compare))
@@ -382,14 +388,15 @@ onUnmounted(() => { disposed = true; catalogRevision++; clearTimeout(pollTimer);
             </div></details>
             <p class="hint">Chargement initial parfois long. Le suivi reste actif pendant le chargement. LLM choisit des actions locales ; aucun entraînement RL du modèle.</p>
           </div>
-          <p v-if="milestone === 'm7'" class="hint">Nominal : oracle hors ligne. Horizon glissant : tâches révélées, sans calendrier futur ; horizon × budget solveur ≤ 12. Robuste : files fixes, garantie limitée aux scénarios déclarés.</p>
+          <p v-if="milestone === 'm7'" class="hint">Nominal : oracle hors ligne. Horizon glissant : tâches révélées, sans calendrier futur. Robuste : files fixes, garantie limitée aux scénarios déclarés.</p>
           <p v-if="milestone === 'm8'" class="hint">Allocation sur observation figée, confirmée avant application au moteur. Comparaison FIFO/CNP/CP-SAT au même tick.</p>
           <p v-if="milestone === 'm10'" class="hint">{{ training ? 'Entraînement sur le premier ensemble ; sélection du checkpoint sur validation uniquement ; évaluation figée sur l’instance choisie.' : 'Évaluation figée : aucune mise à jour des tables Q. Domaine borné à 4 robots, 8 tâches et une grille 8 × 8.' }}</p>
           <p v-if="checkingCompatibility" class="hint" role="status">Vérification des instances compatibles…</p>
           <p v-else-if="compatibilityError" class="error" role="alert">{{ compatibilityError }}</p>
           <p v-else-if="catalog && !entries.length" class="notice" data-testid="no-compatible-instance">Aucune instance compatible avec ce problème et cette méthode. Vérifier les scénarios ou le checkpoint.</p>
           <details v-if="compatibleCatalog?.incompatible_instances?.length"><summary>Instances incompatibles ({{ compatibleCatalog.incompatible_instances.length }})</summary><ul><li v-for="entry in compatibleCatalog.incompatible_instances" :key="entry.id">{{ entry.label }} : {{ entry.reason }}</li></ul></details>
-          <div class="controls experiment-actions"><button type="submit" class="primary" data-testid="v2-run" :disabled="checkingCompatibility || !!compatibilityError || !chosenInstance">{{ training ? 'Entraîner puis évaluer' : 'Lancer l’expérience' }}</button><button v-if="!training" type="button" data-testid="v2-compare" :disabled="checkingCompatibility || !!compatibilityError || !chosenInstance" @click="run(true)">Comparer les méthodes</button></div>
+          <p v-if="exceedsRollingBudget" class="notice" role="status">Réduisez l’horizon ou le budget pour {{ method === 'rolling' ? 'lancer l’expérience ou comparer' : 'comparer' }}. L’horizon glissant exige horizon × budget solveur ≤ {{ rollingBudgetLimit }}.</p>
+          <div class="controls experiment-actions"><button type="submit" class="primary" data-testid="v2-run" :disabled="launchDisabled || (exceedsRollingBudget && method === 'rolling')">{{ training ? 'Entraîner puis évaluer' : 'Lancer l’expérience' }}</button><button v-if="!training" type="button" data-testid="v2-compare" :disabled="launchDisabled || exceedsRollingBudget" @click="run(true)">Comparer les méthodes</button></div>
         </fieldset>
       </form>
       <p v-if="!catalog && !error" class="hint" role="status">Chargement des instances…</p>

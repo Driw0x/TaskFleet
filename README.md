@@ -82,7 +82,7 @@ npm.cmd run dev
 
 Open [the application](http://127.0.0.1:5173) or [the API documentation](http://127.0.0.1:8000/docs). Vite forwards `/api` to FastAPI. Stop each server with `Ctrl+C`.
 
-V1 web requests are limited to 100 KB, a 20 × 20 grid, 8 robots, 24 tasks, 400 obstacles, 30 resources, 50 unavailability periods, a 300-tick horizon and a CP-SAT budget of 1 deterministic second per phase. CLI experiments keep their scientific parameters.
+The V1 web API limits the instance JSON or generation parameters to 100 KB. Other limits include a 20 × 20 grid, 8 robots, 24 tasks, 400 obstacles, 30 resources, 50 unavailability periods, a 300-tick horizon and a CP-SAT budget of 1 deterministic second per phase. CLI experiments keep their scientific parameters.
 
 Navigation offers **Simulation d’entrepôt** (Warehouse Simulation) and **Expériences scientifiques** (Scientific Experiments). The simulation preserves its editor, generation, three strategies, and replay capability. In experiments, select **Problème** (Problem), **Méthode** (Method), **Instance**, then **Lancer l'expérience** (Launch experiment) or **Comparer les méthodes** (Compare methods). The backend validates compatibility between instances and methods; an instance created or imported into the simulation is proposed as **Instance utilisateur** (User instance) if it is compatible. The four problems are **Ordonnancement** (Scheduling), **Allocation distribuée** (Distributed Allocation), **Planification multi-agent** (Multi-Agent Planning), and **Apprentissage coopératif** (Cooperative Learning). Back/Forward, reload, and direct links restore the view and the problem, for example `?view=experiences&problem=ordonnancement`. Results remain in the page's memory; a reload requires relaunching the experiment.
 
@@ -93,7 +93,7 @@ Navigation offers **Simulation d’entrepôt** (Warehouse Simulation) and **Exp�
 
 For LLM variants M8/M10, click **Vérifier Ollama** (Verify Ollama), then keep the benchmark selection or choose an installed model. The selected names and digests are verified. Preloading has its own delay (120 seconds by default), separate from decision budgets; tracking remains active during loading. No automatic model download or RL training of the Ollama model. Classical methods remain available without an Ollama server.
 
-Results and comparisons can be exported in JSON; playback/pause, speed, and cursor replay traces locally. Infeasibility, budget exhausted, incomplete execution, and errors are explicitly reported. The API adds `GET /api/v2/catalog`, `GET /api/v2/ollama`, `POST /api/v2/jobs`, and `GET /api/v2/jobs/{id}`, preserving V1 routes. At most two workers execute four active experiments; 24 results are retained for one hour. Results and session checkpoints are in memory and disappear upon restart. Complete benchmarks, exhaustive MAPF oracle, and large trainings remain in CLI.
+Results and comparisons can be exported in JSON; playback/pause, speed, and cursor replay traces locally. Infeasibility, budget exhausted, incomplete execution, and errors are explicitly reported. The API keeps the V1 routes and adds `GET /api/v2/catalog` for inventory, `POST /api/v2/catalog` for compatibility filtering, `GET /api/v2/ollama`, `POST /api/v2/jobs`, and `GET /api/v2/jobs/{id}`. Two workers handle up to four active jobs, queued or running. Each process tracks up to 24 jobs, including active jobs. Completed jobs can be retrieved for up to one hour and may be evicted sooner to make room. Results and session checkpoints are in memory and disappear upon restart. Complete benchmarks, exhaustive MAPF oracle, and large trainings remain in CLI.
 
 Final validation on **October 15, 2026**: **499 Python tests**, **101 Vue tests**, TypeScript, Vite build, compilation/import operations, and `pip check` successfully completed. Chrome verified the simulation and the three V1 strategies, the four scientific problems, the comparisons, the re-runs, and native navigation. The two Ollama extensions produced genuinely applied, structured, and legal decisions, without fallback: four calls in distributed allocation and two in cooperative learning; each execution completes two tasks. These functional checks do not constitute a new comparative evaluation of the models.
 
@@ -142,7 +142,7 @@ On `examples/complex_comparison.json`, the three strategies deliver the 18 tasks
 |Distance (cases)| 340 | 279 | 312 |
 |Logical messages| 0 | 0 | 1919 |
 
-These observations pertain to the scenarios studied. CP-SAT optimizes the current assignment, without proof of global dynamic optimality; CNP is synchronous, without a real distributed network. Physical collisions are not simulated. An incomplete makespan remains undefined. The [results, hypotheses, graphics, and reproduction commands](docs/benchmark.md) detail the staffing and limitations.
+These observations pertain to the scenarios studied. CP-SAT optimizes the current assignment, without proof of global dynamic optimality; CNP is synchronous, without a real distributed network. The V1 warehouse simulation does not model physical collisions. An incomplete makespan remains undefined. The [results, hypotheses, graphics, and reproduction commands](docs/benchmark.md) detail the staffing and limitations.
 
 <a id="état-du-projet"></a>
 ## Project status

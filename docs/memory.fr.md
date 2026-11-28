@@ -133,8 +133,9 @@ de vue pendant la session, mais pas au rechargement de la page.
 `frontend/src/components/Experiments.vue` configure M7–M10 et suit les calculs ;
 `MapfReplay.vue` affiche la physique MAPF distincte. Warehouse et EventLog sont réutilisés
 pour les traces du moteur ; paramètres modifiés invalidant les résultats, rejeu local.
-`api/experiments.py` expose `/api/v2/catalog`, `/api/v2/ollama`, `/api/v2/jobs`
-et `/api/v2/jobs/{id}` ; `api/experiment_planning.py` adapte M7/M9.
+`api/experiments.py` expose le catalogue (`GET /api/v2/catalog` pour l'inventaire,
+`POST /api/v2/catalog` pour la compatibilité), `/api/v2/ollama`, `/api/v2/jobs`
+et `/api/v2/jobs/{id}`. `api/experiment_planning.py` adapte M7/M9.
 Les algorithmes et résultats scientifiques historiques restent inchangés.
 
 Instances, paramètres, budgets et identifiants de fichiers sont validés avant mise en attente.
@@ -142,8 +143,10 @@ Le catalogue inspecte le contenu des JSON autorisés, sans déduire leur compati
 La sélection et les lancements partagent la validation backend ; une instance valide mais infaisable reste sélectionnable.
 L'instance de la simulation est proposée comme « Instance utilisateur » après ce contrôle.
 L'invalidation des résultats respecte les événements natifs des champs ; les réponses asynchrones périmées sont ignorées.
-Deux workers, quatre jobs actifs, 24 résultats conservés une heure et huit checkpoints de session
-au maximum ; aucune persistance. Les checkpoints historiques restent en lecture seule.
+Deux workers traitent jusqu'à quatre jobs actifs, en attente ou en cours. Le registre contient
+au plus 24 jobs par processus, jobs actifs inclus. Un job terminé reste consultable jusqu'à
+une heure, sauf éviction plus tôt pour libérer de la place. Jusqu'à huit checkpoints de session
+sont gardés en mémoire. Les checkpoints historiques restent en lecture seule.
 M7 vérifie le rejeu nominal et conserve les secours du glissant ; la comparaison robuste rejoue
 les files nominales/minimax dans les mêmes scénarios. M8 n'exécute que l'allocation confirmée
 au tick initial. M9 ne publie que des plans vérifiés. M10 distingue entraînement, sélection
@@ -159,7 +162,11 @@ compilation/imports et `pip check` réussis. Aucun test échoué ni ignoré ; av
 Starlette/HTTPX déjà connu. Chrome a vérifié V1/comparaison, M7 nominal/glissant/robuste, M8 DSA/messages,
 M9 CBS/prioritaire et M10 Q, ainsi que la navigation et les rejeux. Les témoins V1 sur
 `complex_comparison.json` reproduisent les métriques historiques et des traces identiques à la répétition.
-Les 34 fichiers scientifiques V1 sont identiques à `v1.0.0` ; les benchmarks complets ne sont pas relancés.
+Lors de cet audit, les 34 fichiers scientifiques V1 contrôlés étaient identiques à
+`v1.0.0`. Les benchmarks complets n'ont pas été relancés pendant cet audit.
+
+Vérification du **28 novembre 2026** après correction du budget M7 et du suivi V2.
+**517 tests Python**, **128 tests Vue**, TypeScript, build Vite et `pip check` réussis.
 
 Ollama réel a été vérifié depuis Chrome avec les deux modèles sélectionnés et leurs digests exacts :
 M8 produit quatre réponses structurées/légales, M10 deux, sans rejet ni secours. Chaque exécution applique

@@ -95,7 +95,7 @@ Ouvrir [l'application](http://127.0.0.1:5173) ou la
 [documentation API](http://127.0.0.1:8000/docs). Vite relaie `/api` vers FastAPI.
 Arrêter chaque serveur avec `Ctrl+C`.
 
-Les requêtes Web V1 sont limitées à 100 Ko, une grille 20 × 20, 8 robots, 24 tâches, 400 obstacles, 30 ressources, 50 périodes d'indisponibilité, un horizon de 300 ticks et un budget CP-SAT d'une seconde déterministe par phase. Les expériences CLI conservent leurs paramètres scientifiques.
+En V1 Web, la limite de 100 Ko s'applique au JSON de l'instance ou des paramètres de génération. Les autres limites sont une grille 20 × 20, 8 robots, 24 tâches, 400 obstacles, 30 ressources, 50 périodes d'indisponibilité, un horizon de 300 ticks et un budget CP-SAT d'une seconde déterministe par phase. Les expériences CLI conservent leurs paramètres scientifiques.
 
 La navigation propose **Simulation d’entrepôt** et **Expériences scientifiques**.
 La simulation conserve son éditeur, sa génération, ses trois stratégies et son rejeu.
@@ -130,10 +130,13 @@ du modèle Ollama. Les méthodes classiques restent disponibles sans serveur Oll
 
 Résultats et comparaisons s'exportent en JSON ; lecture/pause, vitesse et curseur rejouent les
 traces localement. Infaisabilité, budget épuisé, exécution incomplète et erreurs sont explicites.
-L'API ajoute `GET /api/v2/catalog`, `GET /api/v2/ollama`, `POST /api/v2/jobs`
-et `GET /api/v2/jobs/{id}`, en conservant les routes V1. Deux workers exécutent au maximum
-quatre expériences actives ; 24 résultats sont conservés une heure. Résultats et checkpoints
-de session sont en mémoire et disparaissent au redémarrage. Benchmarks complets, oracle MAPF
+L'API conserve les routes V1 et ajoute `GET /api/v2/catalog` pour l'inventaire,
+`POST /api/v2/catalog` pour filtrer les instances compatibles, `GET /api/v2/ollama`,
+`POST /api/v2/jobs` et `GET /api/v2/jobs/{id}`. Deux workers traitent jusqu'à quatre jobs
+actifs, en attente ou en cours. Le registre contient au plus 24 jobs par processus, jobs
+actifs inclus. Un job terminé reste consultable jusqu'à une heure, sauf éviction plus tôt
+pour libérer de la place. Résultats et checkpoints de session sont en mémoire et disparaissent
+au redémarrage. Benchmarks complets, oracle MAPF
 exhaustif et grands entraînements restent en CLI.
 
 Validation finale du **15 octobre 2026** : **499 tests Python**, **101 tests Vue**, TypeScript,
@@ -195,7 +198,7 @@ Sur `examples/complex_comparison.json`, les trois stratégies livrent les 18 tâ
 
 Ces observations concernent les scénarios étudiés. CP-SAT optimise l'affectation courante,
 sans preuve d'optimalité dynamique globale ; CNP est synchrone, sans réseau distribué réel.
-Les collisions physiques ne sont pas simulées. Un makespan incomplet reste indéfini.
+Dans la simulation d'entrepôt V1, les collisions physiques ne sont pas simulées. Un makespan incomplet reste indéfini.
 Les [résultats, hypothèses, graphiques et commandes de reproduction](docs/benchmark.fr.md)
 détaillent les effectifs et les limites.
 

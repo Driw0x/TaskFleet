@@ -27,7 +27,7 @@ const catalog: ExperimentCatalog = {
   checkpoints: [{ id: 'q.json', label: 'q.json', source: 'historical' }],
   training_sets: [{ id: 'train-0.json', label: 'Entraînement 0' }],
   validation_sets: [{ id: 'validation-0.json', label: 'Validation 0' }],
-  selected_models: { m8: 'qwen2.5:7b-instruct-q4_K_M', m10: 'qwen3:4b-instruct-2507-q4_K_M' }, limits: {},
+  selected_models: { m8: 'qwen2.5:7b-instruct-q4_K_M', m10: 'qwen3:4b-instruct-2507-q4_K_M' }, limits: { rolling_total_budget: 12 },
 }
 function resultFor(milestone: Milestone, method: string): ScientificResult {
   const base: ScientificResult = { milestone, method, execution_status: 'valid', metrics: { tasks_completed: 1, makespan: 3, total_tardiness: 0 }, trace }
@@ -197,6 +197,42 @@ describe('V2 experiment controls and scientific results', () => {
     const wrapper = await open(milestone, method)
     await wrapper.get(`[data-testid="${input}"]`).setValue(value); await run(wrapper)
     expect(submitted).toHaveLength(0)
+  })
+
+  it.each(['nominal', 'rolling'])('blocks only the M7 actions that exceed the rolling budget for %s', async (method) => {
+    const wrapper = await open('m7', method)
+    await wrapper.get('[data-testid="solver-budget"]').setValue(0.5)
+    await wrapper.get('[data-testid="v2-horizon"]').setValue(60)
+    const launch = wrapper.get('[data-testid="v2-run"]')
+    const compare = wrapper.get('[data-testid="v2-compare"]')
+    expect(wrapper.text()).toContain('horizon × budget solveur ≤ 12')
+    expect(launch.attributes('disabled') !== undefined).toBe(method === 'rolling')
+    expect(compare.attributes('disabled')).toBeDefined()
+    await run(wrapper)
+    expect(submitted).toHaveLength(method === 'nominal' ? 1 : 0)
+    await wrapper.get('[data-testid="v2-horizon"]').setValue(24)
+    expect(launch.attributes('disabled')).toBeUndefined()
+    expect(compare.attributes('disabled')).toBeUndefined()
+    await compare.trigger('click'); await flushPromises()
+    expect(submitted.at(-1)).toMatchObject({ compare: true, horizon: 24, solver_budget: 0.5 })
+  })
+
+  it('stops polling on a missing job and lets the user launch again', async () => {
+    const wrapper = await open(); jobState = 'running'; await run(wrapper)
+    const original = fetchMock.getMockImplementation() as (path: string, options?: RequestInit) => unknown
+    const poll = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ detail: 'Service indisponible.' }) })
+      .mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: 'Expérience inconnue ou expirée.' }) })
+    fetchMock.mockImplementation((path: string, options?: RequestInit) => path === '/api/v2/jobs/job-1'
+      ? poll() : original(path, options))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wrapper.get('[data-testid="v2-error"]').text()).toContain('Nouvelle tentative automatique')
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(poll).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="v2-error"]').text()).toBe('Expérience inconnue ou expirée.')
+    expect(wrapper.find('[data-testid="job-status"]').exists()).toBe(false)
+    jobState = 'completed'; await run(wrapper)
+    expect(submitted).toHaveLength(2)
   })
 
   it('keeps long Ollama loading asynchronous, then renders budget errors and fallback details', async () => {
